@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
+import 'package:flutter_hbb/desktop/widgets/modern_home_theme.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/main.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
@@ -2377,35 +2378,40 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
         Future.delayed(Duration.zero, () {
           rustDeskWinManager.newFileTransfer(id!,
               loginMethod: loginMethod,
-              password: password, forceRelay: forceRelay);
+              password: password,
+              forceRelay: forceRelay);
         });
         break;
       case UriLinkType.viewCamera:
         Future.delayed(Duration.zero, () {
           rustDeskWinManager.newViewCamera(id!,
               loginMethod: loginMethod,
-              password: password, forceRelay: forceRelay);
+              password: password,
+              forceRelay: forceRelay);
         });
         break;
       case UriLinkType.portForward:
         Future.delayed(Duration.zero, () {
           rustDeskWinManager.newPortForward(id!, false,
               loginMethod: loginMethod,
-              password: password, forceRelay: forceRelay);
+              password: password,
+              forceRelay: forceRelay);
         });
         break;
       case UriLinkType.rdp:
         Future.delayed(Duration.zero, () {
           rustDeskWinManager.newPortForward(id!, true,
               loginMethod: loginMethod,
-              password: password, forceRelay: forceRelay);
+              password: password,
+              forceRelay: forceRelay);
         });
         break;
       case UriLinkType.terminal:
         Future.delayed(Duration.zero, () {
           rustDeskWinManager.newTerminal(id!,
               loginMethod: loginMethod,
-              password: password, forceRelay: forceRelay);
+              password: password,
+              forceRelay: forceRelay);
         });
         break;
     }
@@ -2522,20 +2528,28 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
     if (command == '--file-transfer') {
       connect(Get.context!, id,
           loginMethod: loginMethod,
-          isFileTransfer: true, forceRelay: forceRelay, password: password);
+          isFileTransfer: true,
+          forceRelay: forceRelay,
+          password: password);
     } else if (command == '--view-camera') {
       connect(Get.context!, id,
           loginMethod: loginMethod,
-          isViewCamera: true, forceRelay: forceRelay, password: password);
+          isViewCamera: true,
+          forceRelay: forceRelay,
+          password: password);
     } else if (command == '--terminal') {
       connect(Get.context!, id,
           loginMethod: loginMethod,
-          isTerminal: true, forceRelay: forceRelay, password: password);
+          isTerminal: true,
+          forceRelay: forceRelay,
+          password: password);
     } else if (command == '--terminal-admin') {
       setEnvTerminalAdmin();
       connect(Get.context!, id,
           loginMethod: loginMethod,
-          isTerminal: true, forceRelay: forceRelay, password: password);
+          isTerminal: true,
+          forceRelay: forceRelay,
+          password: password);
     } else {
       // Default to remote desktop for '--connect', '--play', or direct connection
       connect(Get.context!, id,
@@ -3747,30 +3761,37 @@ class ComboBox extends StatelessWidget {
     }
     var ref = values[index].obs;
     current = keys[index];
+    final accentColor = ModernHomeTheme.accent(context);
+    final textColor = enabled
+        ? ModernHomeTheme.textPrimary(context)
+        : ModernHomeTheme.textMuted(context);
     return Container(
       decoration: BoxDecoration(
+        color: ModernHomeTheme.surfaceMuted(context),
         border: Border.all(
-          color: enabled
-              ? MyTheme.color(context).border2 ?? MyTheme.border
-              : MyTheme.border,
+          color: ModernHomeTheme.border(context),
         ),
-        borderRadius:
-            BorderRadius.circular(8), //border raiuds of dropdown button
+        borderRadius: BorderRadius.circular(13),
       ),
-      height: 42, // should be the height of a TextField
+      height: 44,
       child: Obx(() => DropdownButton<String>(
             isExpanded: true,
             value: ref.value,
-            elevation: 16,
-            underline: Container(),
+            elevation: 12,
+            dropdownColor: ModernHomeTheme.surface(context),
+            borderRadius: BorderRadius.circular(13),
+            underline: const SizedBox.shrink(),
+            padding: EdgeInsets.zero,
             style: TextStyle(
-                color: enabled
-                    ? Theme.of(context).textTheme.titleMedium?.color
-                    : disabledTextColor(context, enabled)),
-            icon: const Icon(
-              Icons.expand_more_sharp,
-              size: 20,
-            ).marginOnly(right: 15),
+              color: textColor,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w500,
+            ),
+            icon: Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 22,
+              color: enabled ? accentColor : ModernHomeTheme.textMuted(context),
+            ).marginOnly(right: 11),
             onChanged: enabled
                 ? (String? newValue) {
                     if (newValue != null && newValue != ref.value) {
@@ -3783,11 +3804,18 @@ class ComboBox extends StatelessWidget {
             items: values.map<DropdownMenuItem<String>>((String value) {
               return DropdownMenuItem<String>(
                 value: value,
-                child: Text(
-                  value,
-                  style: const TextStyle(fontSize: 15),
-                  overflow: TextOverflow.ellipsis,
-                ).marginOnly(left: 15),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ).marginOnly(left: 8),
               );
             }).toList(),
           )),

@@ -13,7 +13,9 @@ import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/page_body.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_keyboard_shortcuts_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
+import 'package:flutter_hbb/desktop/widgets/modern_home_theme.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
+import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/printer_model.dart';
@@ -30,7 +32,7 @@ import '../../common/widgets/login.dart';
 
 const double _kTabWidth = 200;
 const double _kTabHeight = 42;
-const double _kCardFixedWidth = 540;
+const double _kCardFixedWidth = 700;
 const double _kCardLeftMargin = 15;
 const double _kContentHMargin = 15;
 const double _kContentHSubMargin = _kContentHMargin + 33;
@@ -42,6 +44,18 @@ const double _kContentFontSize = 15;
 const Color _accentColor = MyTheme.accent;
 const String _kSettingPageControllerTag = 'settingPageController';
 const String _kSettingPageTabKeyTag = 'settingPageTabKey';
+
+/// Desktop settings are shown as an in-window modal over the home page rather
+/// than as another top-level tab.
+final Rx<SettingsTabKey> settingsPopupPage = SettingsTabKey.general.obs;
+final RxBool settingsPopupOpen = false.obs;
+
+bool useModernDesktopSettings() =>
+    !isWeb &&
+    !bind.isIncomingOnly() &&
+    !bind.isCustomClient() &&
+    !isMacOS &&
+    !kUseCompatibleUiMode;
 
 class _TabInfo {
   late final SettingsTabKey key;
@@ -90,6 +104,10 @@ class DesktopSettingPage extends StatefulWidget {
       _DesktopSettingPageState(initialTabkey);
 
   static void switch2page(SettingsTabKey page) {
+    if (useModernDesktopSettings()) {
+      openSettingsPopup(page);
+      return;
+    }
     try {
       int index = tabKeys.indexOf(page);
       if (index == -1) {
@@ -103,13 +121,45 @@ class DesktopSettingPage extends StatefulWidget {
         Rx<SettingsTabKey> selected =
             Get.find<Rx<SettingsTabKey>>(tag: _kSettingPageTabKeyTag);
         selected.value = page;
-        controller.jumpToPage(index);
+        controller.animateToPage(index,
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic);
       } else {
         DesktopTabPage.onAddSetting(initialPage: page);
       }
     } catch (e) {
       debugPrintStack(label: '$e');
     }
+  }
+}
+
+void openSettingsPopup(SettingsTabKey page) {
+  settingsPopupPage.value = page;
+  settingsPopupOpen.value = true;
+  // The overlay sits above the home page. Make sure home is the page that
+  // remains underneath it (and is revealed again when the overlay closes).
+  try {
+    final tabs = Get.find<DesktopTabController>();
+    final homeIndex =
+        tabs.state.value.tabs.indexWhere((tab) => tab.key == kTabLabelHomePage);
+    if (homeIndex != -1 && tabs.state.value.selected != homeIndex) {
+      tabs.jumpTo(homeIndex, callOnSelected: false);
+    }
+  } catch (_) {}
+}
+
+void closeSettingsPopup() {
+  settingsPopupOpen.value = false;
+}
+
+Future<void> changeModernAccent(String id) async {
+  final changed = ModernHomeTheme.setAccent(id);
+  await bind.mainSetLocalOption(
+    key: ModernHomeTheme.accentOptionKey,
+    value: ModernHomeTheme.currentAccentId,
+  );
+  if (changed) {
+    Get.forceAppUpdate();
   }
 }
 
@@ -276,6 +326,9 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    if (!isWeb) {
+      return _buildModernSettings(context);
+    }
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.background,
       body: _buildBlock(
@@ -300,6 +353,123 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
               ),
             ),
           )
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModernSettings(BuildContext context) {
+    return Scaffold(
+      backgroundColor: ModernHomeTheme.canvas(context),
+      body: _buildBlock(
+        children: <Widget>[
+          Expanded(
+            child: Container(
+              decoration: ModernHomeTheme.canvasDecoration(context),
+              child: Column(
+                children: [
+                  _modernHeader(context),
+                  Expanded(
+                    child: Container(
+                      margin: const EdgeInsets.fromLTRB(24, 0, 24, 22),
+                      decoration: ModernHomeTheme.cardDecoration(
+                        context,
+                        radius: 20,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: PageView(
+                        controller: controller,
+                        physics: const NeverScrollableScrollPhysics(),
+                        children: _children(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        ],
+      ),
+    );
+  }
+
+  void _selectModernTab(SettingsTabKey key) {
+    final index = DesktopSettingPage.tabKeys.indexOf(key);
+    if (index == -1) return;
+    selectedTab.value = key;
+    if (controller.hasClients) {
+      controller.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+    } else {
+      controller.jumpToPage(index);
+    }
+  }
+
+  void _goHome() {
+    try {
+      Get.find<DesktopTabController>().jumpToByKey(kTabLabelHomePage);
+    } catch (e) {
+      debugPrint('Unable to switch to home page: $e');
+    }
+  }
+
+  Widget _modernHeader(BuildContext context) {
+    final textColor = ModernHomeTheme.textPrimary(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 16),
+      child: Row(
+        children: [
+          OutlinedButton.icon(
+            onPressed: _goHome,
+            icon: const Icon(Icons.arrow_back_rounded, size: 17),
+            label: Text(translate('Home')),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: ModernHomeTheme.textSecondary(context),
+              backgroundColor: ModernHomeTheme.surface(context),
+              side: BorderSide(color: ModernHomeTheme.border(context)),
+              minimumSize: const Size(0, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: ModernHomeTheme.accentSoft(context),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(
+              Icons.settings_outlined,
+              size: 19,
+              color: ModernHomeTheme.accent(context),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            translate('Settings'),
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+              color: textColor,
+            ),
+          ),
+          const Spacer(),
+          _ModernSettingsDropdown(
+            selectedTab: selectedTab,
+            onSelected: _selectModernTab,
+          ),
         ],
       ),
     );
@@ -391,6 +561,428 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
         ),
       );
     });
+  }
+}
+
+({String label, IconData icon}) _settingsTabMenuInfo(SettingsTabKey key) {
+  switch (key) {
+    case SettingsTabKey.general:
+      return (label: 'General', icon: Icons.tune_rounded);
+    case SettingsTabKey.safety:
+      return (label: 'Security', icon: Icons.shield_outlined);
+    case SettingsTabKey.network:
+      return (label: 'Network', icon: Icons.lan_outlined);
+    case SettingsTabKey.display:
+      return (label: 'Display', icon: Icons.desktop_windows_outlined);
+    case SettingsTabKey.account:
+      return (label: 'Account', icon: Icons.person_outline_rounded);
+    case SettingsTabKey.printer:
+      return (label: 'Printer', icon: Icons.print_outlined);
+    case SettingsTabKey.about:
+      return (label: 'About', icon: Icons.info_outline_rounded);
+  }
+}
+
+class _ModernSettingsDropdown extends StatefulWidget {
+  const _ModernSettingsDropdown({
+    required this.selectedTab,
+    required this.onSelected,
+  });
+
+  final Rx<SettingsTabKey> selectedTab;
+  final ValueChanged<SettingsTabKey> onSelected;
+
+  @override
+  State<_ModernSettingsDropdown> createState() =>
+      _ModernSettingsDropdownState();
+}
+
+class _ModernSettingsDropdownState extends State<_ModernSettingsDropdown> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final current = widget.selectedTab.value;
+      final info = _settingsTabMenuInfo(current);
+      return MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: PopupMenuButton<SettingsTabKey>(
+          tooltip: translate('Settings'),
+          padding: EdgeInsets.zero,
+          position: PopupMenuPosition.under,
+          offset: const Offset(0, 6),
+          constraints: const BoxConstraints(minWidth: 208),
+          color: ModernHomeTheme.surface(context),
+          elevation: 14,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: ModernHomeTheme.border(context)),
+          ),
+          onSelected: widget.onSelected,
+          itemBuilder: (menuContext) {
+            return DesktopSettingPage.tabKeys.map((key) {
+              final itemInfo = _settingsTabMenuInfo(key);
+              final selected = key == current;
+              return PopupMenuItem<SettingsTabKey>(
+                value: key,
+                height: 42,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: ModernHomeTheme.accentSoft(menuContext),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        itemInfo.icon,
+                        size: 16,
+                        color: ModernHomeTheme.accent(menuContext),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        translate(itemInfo.label),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: ModernHomeTheme.textPrimary(menuContext),
+                        ),
+                      ),
+                    ),
+                    if (selected)
+                      Icon(
+                        Icons.check_rounded,
+                        size: 17,
+                        color: ModernHomeTheme.accent(menuContext),
+                      ),
+                  ],
+                ),
+              );
+            }).toList();
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 130),
+            curve: Curves.easeOut,
+            height: 42,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: _hovered
+                  ? ModernHomeTheme.surfaceMuted(context)
+                  : ModernHomeTheme.surface(context),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: ModernHomeTheme.border(context)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  info.icon,
+                  size: 17,
+                  color: ModernHomeTheme.accent(context),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  translate(info.label),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: ModernHomeTheme.textPrimary(context),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.expand_more_rounded,
+                  size: 18,
+                  color: ModernHomeTheme.textSecondary(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+/// The settings surface shown over the home page. The home page stays mounted
+/// underneath, so closing this overlay simply reveals it again.
+class DesktopSettingsPopup extends StatefulWidget {
+  const DesktopSettingsPopup({Key? key}) : super(key: key);
+
+  @override
+  State<DesktopSettingsPopup> createState() => _DesktopSettingsPopupState();
+}
+
+class _DesktopSettingsPopupState extends State<DesktopSettingsPopup> {
+  late final PageController _controller;
+  late final Worker _pageWorker;
+  final PageStorageBucket _pageStorage = PageStorageBucket();
+
+  @override
+  void initState() {
+    super.initState();
+    final initialIndex =
+        DesktopSettingPage.tabKeys.indexOf(settingsPopupPage.value);
+    _controller =
+        PageController(initialPage: initialIndex < 0 ? 0 : initialIndex);
+    _pageWorker = ever<SettingsTabKey>(settingsPopupPage, (key) {
+      final index = DesktopSettingPage.tabKeys.indexOf(key);
+      if (index == -1 || !_controller.hasClients) return;
+      _controller.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _pageWorker.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  List<Widget> _sections() {
+    return const [
+      _General(),
+      _Safety(),
+      _Network(),
+      _Display(),
+      _Account(),
+      _Printer(),
+      _About(),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Theme(
+      data: ModernHomeTheme.settingsTheme(context),
+      child: Material(
+        color: isDark ? const Color(0xB8000000) : const Color(0x7A0F172A),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: closeSettingsPopup,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 24, 28, 22),
+            child: Center(
+              child: GestureDetector(
+                onTap: () {},
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 1080,
+                    maxHeight: 800,
+                  ),
+                  child: Container(
+                    decoration: ModernHomeTheme.cardDecoration(
+                      context,
+                      radius: 24,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        _buildHeader(context),
+                        Container(
+                          height: 1,
+                          color: ModernHomeTheme.border(context),
+                        ),
+                        Expanded(
+                          child: ColoredBox(
+                            color: ModernHomeTheme.surface(context),
+                            child: PageStorage(
+                              bucket: _pageStorage,
+                              child: PageView(
+                                controller: _controller,
+                                physics: const NeverScrollableScrollPhysics(),
+                                children: _sections(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    return Container(
+      color: ModernHomeTheme.surface(context),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: Obx(
+        () {
+          final current = settingsPopupPage.value;
+          return Row(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final key in DesktopSettingPage.tabKeys)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: _SettingsPopupTab(
+                            key: ValueKey('settings-popup-tab-${key.name}'),
+                            tabKey: key,
+                            selected: key == current,
+                            onTap: () => settingsPopupPage.value = key,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const _SettingsPopupCloseButton(),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SettingsPopupTab extends StatefulWidget {
+  const _SettingsPopupTab({
+    Key? key,
+    required this.tabKey,
+    required this.selected,
+    required this.onTap,
+  }) : super(key: key);
+
+  final SettingsTabKey tabKey;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_SettingsPopupTab> createState() => _SettingsPopupTabState();
+}
+
+class _SettingsPopupTabState extends State<_SettingsPopupTab> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final info = _settingsTabMenuInfo(widget.tabKey);
+    final accentColor = ModernHomeTheme.accent(context);
+    final foreground =
+        widget.selected ? accentColor : ModernHomeTheme.textSecondary(context);
+    return Tooltip(
+      message: translate(info.label),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          hoverColor: Colors.transparent,
+          onHover: (value) {
+            if (_hovered != value) setState(() => _hovered = value);
+          },
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: widget.selected
+                  ? ModernHomeTheme.accentSoft(context)
+                  : _hovered
+                      ? ModernHomeTheme.surfaceMuted(context)
+                      : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: widget.selected
+                    ? accentColor.withOpacity(0.26)
+                    : Colors.transparent,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(info.icon, size: 17, color: foreground),
+                const SizedBox(width: 6),
+                AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight:
+                        widget.selected ? FontWeight.w700 : FontWeight.w500,
+                    color: foreground,
+                  ),
+                  child: Text(translate(info.label)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsPopupCloseButton extends StatefulWidget {
+  const _SettingsPopupCloseButton();
+
+  @override
+  State<_SettingsPopupCloseButton> createState() =>
+      _SettingsPopupCloseButtonState();
+}
+
+class _SettingsPopupCloseButtonState extends State<_SettingsPopupCloseButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: translate('Close'),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          hoverColor: Colors.transparent,
+          onHover: (value) {
+            if (_hovered != value) setState(() => _hovered = value);
+          },
+          onTap: closeSettingsPopup,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 130),
+            curve: Curves.easeOut,
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: _hovered
+                  ? const Color(0xFFE5484D)
+                  : ModernHomeTheme.surfaceMuted(context),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(
+              Icons.close_rounded,
+              size: 19,
+              color: _hovered
+                  ? Colors.white
+                  : ModernHomeTheme.textSecondary(context),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -490,6 +1082,16 @@ class _GeneralState extends State<_General> {
           groupValue: current,
           label: 'Follow System',
           onChanged: isOptFixed ? null : onChanged),
+      const SizedBox(height: 4),
+      _ThemeAccentPicker(
+        onSelected: isOptFixed
+            ? null
+            : (id) async {
+                await changeModernAccent(id);
+                if (mounted) setState(() {});
+              },
+      ),
+      const SizedBox(height: 8),
     ]);
   }
 
@@ -525,7 +1127,10 @@ class _GeneralState extends State<_General> {
     final incomingOnly = bind.isIncomingOnly();
     final outgoingOnly = bind.isOutgoingOnly();
     final showAutoUpdate = (isWindows && bind.mainIsInstalled()) ||
-    (isMacOS && bind.mainIsInstalled() && bind.mainIsInstalledDaemon(prompt: false) && !bind.isCustomClient());
+        (isMacOS &&
+            bind.mainIsInstalled() &&
+            bind.mainIsInstalledDaemon(prompt: false) &&
+            !bind.isCustomClient());
     final children = <Widget>[
       if (!isWeb && isWindows && !incomingOnly)
         _OptionCheckBox(
@@ -1153,15 +1758,16 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
               child: _OptionCheckBox(context, "Enable trusted devices",
                   kOptionEnableTrustedDevices,
                   optSetter: (key, value) async {
-                try {
-                  await mainSetBoolOption(key, value);
-                } catch (error) {
-                  showToast(error.toString());
-                }
-              },
-                  enabled: !locked, update: (v) {
-                setState(() {});
-              }),
+                    try {
+                      await mainSetBoolOption(key, value);
+                    } catch (error) {
+                      showToast(error.toString());
+                    }
+                  },
+                  enabled: !locked,
+                  update: (v) {
+                    setState(() {});
+                  }),
             ),
           ),
           if (mainGetBoolOptionSync(kOptionEnableTrustedDevices))
@@ -2716,40 +3322,201 @@ class _AboutState extends State<_About> {
 
 //#region components
 
+class _ThemeAccentPicker extends StatelessWidget {
+  const _ThemeAccentPicker({this.onSelected});
+
+  final ValueChanged<String>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = ModernHomeTheme.currentAccent;
+    return Padding(
+      padding: const EdgeInsets.only(
+        left: _kCheckBoxLeftMargin,
+        right: 8,
+        top: 6,
+        bottom: 4,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.palette_outlined,
+                size: 18,
+                color: ModernHomeTheme.accent(context),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                current.label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: ModernHomeTheme.textSecondary(context),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 9,
+            runSpacing: 9,
+            children: ModernHomeTheme.accents.map((palette) {
+              return _AccentSwatch(
+                palette: palette,
+                selected: palette.id == current.id,
+                onTap:
+                    onSelected == null ? null : () => onSelected!(palette.id),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccentSwatch extends StatefulWidget {
+  const _AccentSwatch({
+    required this.palette,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final HomeAccent palette;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  State<_AccentSwatch> createState() => _AccentSwatchState();
+}
+
+class _AccentSwatchState extends State<_AccentSwatch> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ringColor =
+        dark ? widget.palette.darkAccent : widget.palette.lightAccent;
+    return Tooltip(
+      message: widget.palette.label,
+      child: Semantics(
+        button: true,
+        selected: widget.selected,
+        label: widget.palette.label,
+        child: MouseRegion(
+          cursor: widget.onTap == null
+              ? SystemMouseCursors.basic
+              : SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            onTap: widget.onTap,
+            child: AnimatedScale(
+              scale: _hovered ? 1.08 : 1.0,
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeOut,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                width: 38,
+                height: 38,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: widget.selected ? ringColor : Colors.transparent,
+                    width: 2,
+                  ),
+                ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: dark
+                          ? widget.palette.darkGradient
+                          : widget.palette.lightGradient,
+                    ),
+                  ),
+                  child: widget.selected
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 19,
+                          color: Colors.white,
+                        )
+                      : null,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 // ignore: non_constant_identifier_names
 Widget _Card(
     {required String title,
     required List<Widget> children,
     List<Widget>? title_suffix}) {
-  return Row(
-    children: [
-      Flexible(
-        child: SizedBox(
-          width: _kCardFixedWidth,
-          child: Card(
-            child: Column(
-              children: [
-                Row(
+  return Builder(
+    builder: (context) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Flexible(
+            child: SizedBox(
+              width: _kCardFixedWidth,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: ModernHomeTheme.surface(context),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: ModernHomeTheme.border(context)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
                   children: [
-                    Expanded(
-                        child: Text(
-                      translate(title),
-                      textAlign: TextAlign.start,
-                      style: const TextStyle(
-                        fontSize: _kTitleFontSize,
-                      ),
-                    )),
-                    ...?title_suffix
+                    Row(
+                      children: [
+                        Container(
+                          width: 4,
+                          height: 19,
+                          decoration: BoxDecoration(
+                            color: ModernHomeTheme.accent(context),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            translate(title),
+                            textAlign: TextAlign.start,
+                            style: TextStyle(
+                              fontSize: _kTitleFontSize,
+                              fontWeight: FontWeight.w600,
+                              color: ModernHomeTheme.textPrimary(context),
+                            ),
+                          ),
+                        ),
+                        ...?title_suffix
+                      ],
+                    ).marginOnly(left: 16, top: 15, bottom: 10),
+                    ...children.map(
+                      (e) => e.marginOnly(top: 5, right: 16),
+                    ),
                   ],
-                ).marginOnly(left: _kContentHMargin, top: 10, bottom: 10),
-                ...children
-                    .map((e) => e.marginOnly(top: 4, right: _kContentHMargin)),
-              ],
-            ).marginOnly(bottom: 10),
-          ).marginOnly(left: _kCardLeftMargin, top: 15),
-        ),
-      ),
-    ],
+                ),
+              ).marginOnly(top: 14, bottom: 2),
+            ),
+          ),
+        ],
+      );
+    },
   );
 }
 
@@ -3102,41 +3869,50 @@ Widget _lock(
 ) {
   return Offstage(
       offstage: !locked,
-      child: Row(
-        children: [
-          Flexible(
-            child: SizedBox(
-              width: _kCardFixedWidth,
-              child: Card(
-                child: ElevatedButton(
-                  child: SizedBox(
-                      height: 25,
-                      child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(
-                              Icons.security_sharp,
-                              size: 20,
-                            ),
-                            Text(translate(label)).marginOnly(left: 5),
-                          ]).marginSymmetric(vertical: 2)),
-                  onPressed: () async {
-                    final unlockPin = bind.mainGetUnlockPin();
-                    if (unlockPin.isEmpty || isUnlockPinDisabled()) {
-                      bool checked = await callMainCheckSuperUserPermission();
-                      if (checked) {
-                        onUnlock();
+      child: Builder(builder: (context) {
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: SizedBox(
+                width: _kCardFixedWidth,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: ModernHomeTheme.surface(context),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: ModernHomeTheme.border(context)),
+                  ),
+                  padding: const EdgeInsets.all(8),
+                  child: ElevatedButton(
+                    child: SizedBox(
+                        height: 25,
+                        child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.security_sharp,
+                                size: 20,
+                              ),
+                              Text(translate(label)).marginOnly(left: 5),
+                            ]).marginSymmetric(vertical: 2)),
+                    onPressed: () async {
+                      final unlockPin = bind.mainGetUnlockPin();
+                      if (unlockPin.isEmpty || isUnlockPinDisabled()) {
+                        bool checked = await callMainCheckSuperUserPermission();
+                        if (checked) {
+                          onUnlock();
+                        }
+                      } else {
+                        checkUnlockPinDialog(unlockPin, onUnlock);
                       }
-                    } else {
-                      checkUnlockPinDialog(unlockPin, onUnlock);
-                    }
-                  },
-                ).marginSymmetric(horizontal: 2, vertical: 4),
-              ).marginOnly(left: _kCardLeftMargin),
-            ).marginOnly(top: 10),
-          ),
-        ],
-      ));
+                    },
+                  ).marginSymmetric(horizontal: 2, vertical: 4),
+                ).marginOnly(top: 10),
+              ),
+            ),
+          ],
+        );
+      }));
 }
 
 _LabeledTextField(

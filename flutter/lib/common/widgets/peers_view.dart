@@ -5,6 +5,7 @@ import 'package:dynamic_layouts/dynamic_layouts.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/desktop/widgets/modern_home_theme.dart';
 import 'package:flutter_hbb/models/ab_model.dart';
 import 'package:flutter_hbb/models/peer_tab_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -187,25 +188,52 @@ class _PeersViewState extends State<_PeersView>
       child: Consumer<Peers>(builder: (context, peers, child) {
         if (peers.peers.isEmpty) {
           gFFI.peerTabModel.setCurrentTabCachedPeers([]);
+          final loadEvent = widget.peers.loadEvent;
+          final emptyIcon = loadEvent == LoadEvent.recent
+              ? Icons.history_rounded
+              : loadEvent == LoadEvent.favorite
+                  ? Icons.star_outline_rounded
+                  : loadEvent == LoadEvent.lan
+                      ? Icons.radar_rounded
+                      : loadEvent == LoadEvent.addressBook
+                          ? Icons.contact_page_outlined
+                          : Icons.inbox_outlined;
           return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.sentiment_very_dissatisfied_rounded,
-                  color: Theme.of(context).tabBarTheme.labelColor,
-                  size: 40,
-                ).paddingOnly(bottom: 10),
-                Text(
-                  translate(
-                    _emptyMessages[widget.peers.loadEvent] ?? 'Empty',
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 62,
+                    height: 62,
+                    decoration: BoxDecoration(
+                      color: ModernHomeTheme.accentSoft(context),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      emptyIcon,
+                      color: ModernHomeTheme.accent(context).withOpacity(0.86),
+                      size: 28,
+                    ),
                   ),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Theme.of(context).tabBarTheme.labelColor,
+                  const SizedBox(height: 14),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 340),
+                    child: Text(
+                      translate(_emptyMessages[loadEvent] ?? 'Empty'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: ModernHomeTheme.textSecondary(context),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        height: 1.5,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         } else {

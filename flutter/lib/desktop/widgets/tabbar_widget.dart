@@ -20,8 +20,10 @@ import 'package:window_manager/window_manager.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../utils/multi_window_manager.dart';
+import 'modern_home_theme.dart';
 
 const double _kTabBarHeight = kDesktopRemoteTabBarHeight;
+const double kModernMainTabBarHeight = 48.0;
 const double _kIconSize = 18;
 const double _kDividerIndent = 10;
 const double _kActionIconSize = 12;
@@ -158,6 +160,9 @@ class DesktopTabController {
         val.selected = index;
         Future.delayed(Duration(milliseconds: 100), (() {
           if (val.pageController.hasClients) {
+            // Main-page children are built lazily. Switching with jumpToPage is
+            // intentional: the new page's extent may not exist yet when this
+            // callback runs, which would clamp animateToPage to the old page.
             val.pageController.jumpToPage(index);
           }
           val.scrollController.itemCount = val.tabs.length;
@@ -241,6 +246,7 @@ class DesktopTab extends StatefulWidget {
   final bool showMinimize;
   final bool showMaximize;
   final bool showClose;
+  final bool modernTitleBar;
   final Widget Function(Widget pageView)? pageViewBuilder;
   // Right click tab menu
   final TabMenuBuilder? tabMenuBuilder;
@@ -267,6 +273,7 @@ class DesktopTab extends StatefulWidget {
     this.showMinimize = true,
     this.showMaximize = true,
     this.showClose = true,
+    this.modernTitleBar = false,
     this.pageViewBuilder,
     this.tabMenuBuilder,
     this.tail,
@@ -528,6 +535,24 @@ class _DesktopTabState extends State<DesktopTab>
         if (stateGlobal.showTabBar.isTrue &&
             !(kUseCompatibleUiMode && isHideSingleItem())) {
           final showBottomDivider = _showTabBarBottomDivider(tabType);
+          if (widget.modernTitleBar) {
+            return SizedBox(
+              height: kModernMainTabBarHeight,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: ModernHomeTheme.surface(context),
+                  border: showBottomDivider
+                      ? Border(
+                          bottom: BorderSide(
+                            color: ModernHomeTheme.border(context),
+                          ),
+                        )
+                      : null,
+                ),
+                child: _buildBar(),
+              ),
+            );
+          }
           return SizedBox(
             height: _kTabBarHeight,
             child: Column(
@@ -606,6 +631,9 @@ class _DesktopTabState extends State<DesktopTab>
   }
 
   Widget _buildBar() {
+    if (widget.modernTitleBar) {
+      return _buildModernTitleBar();
+    }
     final isIncomingHomePage = bind.isIncomingOnly() && isInHomePage();
     return Row(
       children: [
@@ -625,7 +653,9 @@ class _DesktopTabState extends State<DesktopTab>
                           });
                         }
                       }
-                    : (isIncomingHomePage ? () {} : null), // Keep tap recognizer for Windows touch.
+                    : (isIncomingHomePage
+                        ? () {}
+                        : null), // Keep tap recognizer for Windows touch.
                 onPanStart: (_) => startDragging(isMainWindow),
                 onPanCancel: () {
                   // We want to disable dragging of the tab area in the tab bar.
@@ -703,12 +733,76 @@ class _DesktopTabState extends State<DesktopTab>
           tabController: controller,
           invisibleTabKeys: invisibleTabKeys,
           tail: tail,
+          modern: widget.modernTitleBar,
           showMinimize: showMinimize,
           showMaximize: showMaximize,
           showClose: showClose,
           onClose: onWindowCloseButton,
           labelGetter: labelGetter,
         ).paddingOnly(left: 10)
+      ],
+    );
+  }
+
+  Widget _buildModernTitleBar() {
+    final isIncomingHomePage = bind.isIncomingOnly() && isInHomePage();
+    final titleColor = ModernHomeTheme.textPrimary(context);
+    return Row(
+      children: [
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: !isIncomingHomePage && showMaximize
+                ? () {
+                    final current = DateTime.now().millisecondsSinceEpoch;
+                    final elapsed = current - _lastClickTime;
+                    _lastClickTime = current;
+                    if (elapsed < bind.getDoubleClickTime()) {
+                      toggleMaximize(isMainWindow).then((value) {
+                        if (!isLinux) stateGlobal.setMaximized(value);
+                      });
+                    }
+                  }
+                : (isIncomingHomePage ? () {} : null),
+            onPanStart: (_) => startDragging(isMainWindow),
+            child: Row(
+              children: [
+                const SizedBox(width: 16),
+                // Use the application's own icon asset (PNG when supplied,
+                // SVG in this checkout) instead of a generic window glyph.
+                SizedBox(
+                  width: 30,
+                  height: 30,
+                  child: Center(child: loadIcon(28)),
+                ),
+                const SizedBox(width: 9),
+                Text(
+                  "RustDesk",
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    color: titleColor,
+                  ),
+                ),
+                const Spacer(),
+              ],
+            ),
+          ),
+        ),
+        WindowActionPanel(
+          isMainWindow: isMainWindow,
+          state: state,
+          tabController: controller,
+          invisibleTabKeys: invisibleTabKeys,
+          tail: tail,
+          modern: true,
+          showMinimize: showMinimize,
+          showMaximize: showMaximize,
+          showClose: showClose,
+          onClose: onWindowCloseButton,
+          labelGetter: labelGetter,
+        ).paddingOnly(left: 8, right: 10),
       ],
     );
   }
@@ -722,6 +816,7 @@ class WindowActionPanel extends StatefulWidget {
   final bool showMinimize;
   final bool showMaximize;
   final bool showClose;
+  final bool modern;
   final Widget? tail;
   final Future<bool> Function()? onClose;
 
@@ -738,6 +833,7 @@ class WindowActionPanel extends StatefulWidget {
       this.showMinimize = true,
       this.showMaximize = true,
       this.showClose = true,
+      this.modern = false,
       this.onClose,
       this.labelGetter})
       : super(key: key);
@@ -767,6 +863,8 @@ class WindowActionPanelState extends State<WindowActionPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final boxSize = widget.modern ? 36.0 : _kTabBarHeight - 1;
+    final iconSize = widget.modern ? 17.0 : _kActionIconSize;
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
@@ -780,7 +878,21 @@ class WindowActionPanelState extends State<WindowActionPanel> {
             return Offstage();
           }
         }),
+        if (widget.modern)
+          Container(
+            width: 1,
+            height: 18,
+            margin: const EdgeInsets.only(left: 2, right: 7),
+            color: ModernHomeTheme.border(context),
+          ),
         if (widget.tail != null) widget.tail!,
+        if (widget.modern)
+          Container(
+            width: 1,
+            height: 18,
+            margin: const EdgeInsets.only(left: 6, right: 4),
+            color: ModernHomeTheme.border(context),
+          ),
         if (!kUseCompatibleUiMode)
           Row(
             children: [
@@ -796,6 +908,9 @@ class WindowActionPanelState extends State<WindowActionPanel> {
                     }
                   },
                   isClose: false,
+                  boxSize: boxSize,
+                  iconSize: iconSize,
+                  modern: widget.modern,
                 ),
               if (widget.showMaximize && !isMacOS)
                 Obx(() => ActionIcon(
@@ -809,6 +924,9 @@ class WindowActionPanelState extends State<WindowActionPanel> {
                           ? null
                           : _toggleMaximize,
                       isClose: false,
+                      boxSize: boxSize,
+                      iconSize: iconSize,
+                      modern: widget.modern,
                     )),
               if (widget.showClose && !isMacOS)
                 ActionIcon(
@@ -830,6 +948,9 @@ class WindowActionPanelState extends State<WindowActionPanel> {
                     }
                   },
                   isClose: true,
+                  boxSize: boxSize,
+                  iconSize: iconSize,
+                  modern: widget.modern,
                 )
             ],
           ),
@@ -1273,6 +1394,7 @@ class ActionIcon extends StatefulWidget {
   final GestureTapCallback? onTap;
   final GestureTapDownCallback? onTapDown;
   final bool isClose;
+  final bool modern;
   final double iconSize;
   final double boxSize;
 
@@ -1283,6 +1405,7 @@ class ActionIcon extends StatefulWidget {
       this.onTap,
       this.onTapDown,
       this.isClose = false,
+      this.modern = false,
       this.iconSize = _kActionIconSize,
       this.boxSize = _kTabBarHeight - 1})
       : super(key: key);
@@ -1296,6 +1419,50 @@ class _ActionIconState extends State<ActionIcon> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.modern) {
+      return Tooltip(
+        message: widget.message != null ? translate(widget.message!) : "",
+        waitDuration: const Duration(seconds: 1),
+        child: Obx(() {
+          final hovered = hover.value;
+          final background = hovered
+              ? (widget.isClose
+                  ? const Color(0xFFE5484D)
+                  : ModernHomeTheme.surfaceMuted(context))
+              : Colors.transparent;
+          final foreground = widget.onTap == null
+              ? ModernHomeTheme.textMuted(context)
+              : hovered && widget.isClose
+                  ? Colors.white
+                  : ModernHomeTheme.textSecondary(context);
+          return Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(9),
+              hoverColor: Colors.transparent,
+              onHover: (value) => hover.value = value,
+              onTap: widget.onTap,
+              onTapDown: widget.onTapDown,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 130),
+                curve: Curves.easeOut,
+                width: widget.boxSize,
+                height: widget.boxSize,
+                decoration: BoxDecoration(
+                  color: background,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  widget.icon,
+                  color: foreground,
+                  size: widget.iconSize,
+                ),
+              ),
+            ),
+          );
+        }),
+      );
+    }
     return Tooltip(
       message: widget.message != null ? translate(widget.message!) : "",
       waitDuration: const Duration(seconds: 1),

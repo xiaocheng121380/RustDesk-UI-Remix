@@ -8,6 +8,7 @@ import 'package:flutter_hbb/common/widgets/my_group.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/common/widgets/peer_card.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/desktop/widgets/modern_home_theme.dart';
 import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
 import 'package:flutter_hbb/desktop/widgets/material_mod_popup_menu.dart'
     as mod_menu;
@@ -27,7 +28,9 @@ import '../../common.dart';
 import '../../models/platform_model.dart';
 
 class PeerTabPage extends StatefulWidget {
-  const PeerTabPage({Key? key}) : super(key: key);
+  final bool modern;
+
+  const PeerTabPage({Key? key, this.modern = false}) : super(key: key);
   @override
   State<PeerTabPage> createState() => _PeerTabPageState();
 }
@@ -111,19 +114,29 @@ class _PeerTabPageState extends State<PeerTabPage>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Obx(() => SizedBox(
-              height: 32,
+              height: widget.modern ? null : 32,
               child: Container(
                 padding: stateGlobal.isPortrait.isTrue
                     ? EdgeInsets.symmetric(horizontal: 2)
                     : null,
                 child: selectionWrap(Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                  crossAxisAlignment: widget.modern
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                        child: visibleContextMenuListener(
-                            _createSwitchBar(context))),
+                        child: visibleContextMenuListener(widget.modern
+                            ? _createModernSwitchBar(context)
+                            : _createSwitchBar(context))),
                     if (stateGlobal.isPortrait.isTrue)
                       ..._portraitRightActions(context)
+                    else if (widget.modern)
+                      ..._landscapeRightActions(context)
+                          .map((action) => Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: action,
+                              ))
+                          .toList()
                     else
                       ..._landscapeRightActions(context)
                   ],
@@ -186,6 +199,60 @@ class _PeerTabPageState extends State<PeerTabPage>
         }).toList());
   }
 
+  Widget _createModernSwitchBar(BuildContext context) {
+    final model = Provider.of<PeerTabModel>(context);
+    return Wrap(
+      spacing: 3,
+      runSpacing: 4,
+      children: model.visibleEnabledOrderedIndexs.map((t) {
+        final selected = model.currentTab == t;
+        return Tooltip(
+          message: model.tabTooltip(t),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            decoration: BoxDecoration(
+              color: selected
+                  ? ModernHomeTheme.accentSoft(context)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                hoverColor: ModernHomeTheme.surfaceMuted(context),
+                onTap: isOptionFixed(kOptionPeerTabIndex)
+                    ? null
+                    : () async {
+                        await handleTabSelection(t);
+                        await bind.setLocalFlutterOption(
+                            k: kOptionPeerTabIndex, v: t.toString());
+                      },
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                  child: AnimatedDefaultTextStyle(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected
+                          ? ModernHomeTheme.accent(context)
+                          : ModernHomeTheme.textSecondary(context),
+                    ),
+                    child: Text(model.tabTooltip(t)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
   Widget _createPeersView() {
     final model = Provider.of<PeerTabModel>(context);
     Widget child;
@@ -204,9 +271,45 @@ class _PeerTabPageState extends State<PeerTabPage>
         child = entries[0].widget;
       }
     }
+    final verticalMargin = widget.modern
+        ? 8.0
+        : (isDesktop || isWebDesktop)
+            ? 12.0
+            : 6.0;
+    if (!widget.modern) {
+      return Expanded(child: child.marginSymmetric(vertical: verticalMargin));
+    }
     return Expanded(
-        child: child.marginSymmetric(
-            vertical: (isDesktop || isWebDesktop) ? 12.0 : 6.0));
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        reverseDuration: const Duration(milliseconds: 150),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          fit: StackFit.expand,
+          children: [
+            ...previousChildren,
+            if (currentChild != null) currentChild,
+          ],
+        ),
+        transitionBuilder: (child, animation) {
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.022),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          );
+        },
+        child: KeyedSubtree(
+          key: ValueKey('modern-peer-tab-${model.currentTab}'),
+          child: child.marginSymmetric(vertical: verticalMargin),
+        ),
+      ),
+    );
   }
 
   Widget _createRefresh(

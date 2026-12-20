@@ -24,6 +24,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
+import '../widgets/modern_home_theme.dart';
 
 class DesktopHomePage extends StatefulWidget {
   const DesktopHomePage({Key? key}) : super(key: key);
@@ -60,14 +61,283 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
     return _buildBlock(
-        child: Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final canUseModernLayout = !isIncomingOnly &&
+              !bind.isCustomClient() &&
+              constraints.maxWidth >= 760;
+          if (!canUseModernLayout) {
+            return _buildClassicHome(context);
+          }
+          if (bind.isOutgoingOnly()) {
+            return Container(
+              decoration: ModernHomeTheme.canvasDecoration(context),
+              padding: const EdgeInsets.all(24),
+              child: const ConnectionPage(),
+            );
+          }
+          return _buildModernHome(context);
+        },
+      ),
+    );
+  }
+
+  Widget _buildClassicHome(BuildContext context) {
+    final isIncomingOnly = bind.isIncomingOnly();
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         buildLeftPane(context),
         if (!isIncomingOnly) const VerticalDivider(width: 1),
         if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
       ],
-    ));
+    );
+  }
+
+  Widget _buildModernHome(BuildContext context) {
+    return Container(
+      decoration: ModernHomeTheme.canvasDecoration(context),
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final panelWidth =
+              (constraints.maxWidth * 0.31).clamp(292.0, 360.0).toDouble();
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Expanded(
+                child: _HomeIntro(
+                  delay: Duration(milliseconds: 60),
+                  begin: Offset(0, 0.025),
+                  child: ConnectionPage(),
+                ),
+              ),
+              const SizedBox(width: 22),
+              SizedBox(
+                width: panelWidth,
+                child: _HomeIntro(
+                  delay: Duration(milliseconds: 160),
+                  begin: Offset(0.025, 0),
+                  child: _buildModernDevicePanel(context),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildModernDevicePanel(BuildContext context) {
+    return ChangeNotifierProvider.value(
+      value: gFFI.serverModel,
+      child: Consumer<ServerModel>(
+        builder: (context, model, _) {
+          final textColor = ModernHomeTheme.textPrimary(context);
+          return Container(
+            decoration: ModernHomeTheme.cardDecoration(context),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: ModernHomeTheme.accentSoft(context),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                Icons.laptop_windows_rounded,
+                                size: 18,
+                                color: ModernHomeTheme.accent(context),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                translate("Your Desktop"),
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.2,
+                                  color: textColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        _buildModernIdentityTile(context, model),
+                        const SizedBox(height: 12),
+                        _buildModernPasswordTile(context, model),
+                        FutureBuilder<Widget>(
+                          future: Future.value(
+                            Obx(() => buildHelpCards(
+                                  stateGlobal.updateUrl.value,
+                                  modern: true,
+                                )),
+                          ),
+                          builder: (_, data) {
+                            if (data.hasData) return data.data!;
+                            return const SizedBox.shrink();
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Container(height: 1, color: ModernHomeTheme.border(context)),
+                const OnlineStatusWidget(compact: true),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildModernInfoTile(
+    BuildContext context, {
+    required String label,
+    required Widget child,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 13, 8, 9),
+      decoration: BoxDecoration(
+        color: ModernHomeTheme.surfaceMuted(context),
+        borderRadius: BorderRadius.circular(ModernHomeTheme.radiusLg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+              color: ModernHomeTheme.textSecondary(context),
+            ),
+          ),
+          const SizedBox(height: 4),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModernIdentityTile(BuildContext context, ServerModel model) {
+    return _buildModernInfoTile(
+      context,
+      label: translate("ID"),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextFormField(
+              controller: model.serverId,
+              readOnly: true,
+              style: TextStyle(
+                fontSize: 25,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.5,
+                height: 1.25,
+                color: ModernHomeTheme.textPrimary(context),
+              ),
+              decoration: const InputDecoration(
+                filled: false,
+                isDense: true,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ).workaroundFreezeLinuxMint(),
+          ),
+          Tooltip(
+            message: translate("Copy to clipboard"),
+            child: _ModernIconButton(
+              icon: Icons.copy_rounded,
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: model.serverId.text));
+                showToast(translate("Copied"));
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModernPasswordTile(BuildContext context, ServerModel model) {
+    final showOneTime = model.approveMode != 'click' &&
+        model.verificationMethod != kUsePermanentPassword;
+    return _buildModernInfoTile(
+      context,
+      label: translate("One-time Password"),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextFormField(
+              controller: model.serverPasswd,
+              readOnly: true,
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.8,
+                height: 1.35,
+                color: ModernHomeTheme.textPrimary(context),
+              ),
+              decoration: const InputDecoration(
+                filled: false,
+                isDense: true,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ).workaroundFreezeLinuxMint(),
+          ),
+          if (showOneTime)
+            Tooltip(
+              message: translate("Copy to clipboard"),
+              child: _ModernIconButton(
+                icon: Icons.copy_rounded,
+                onTap: () {
+                  Clipboard.setData(
+                      ClipboardData(text: model.serverPasswd.text));
+                  showToast(translate("Copied"));
+                },
+              ),
+            ),
+          if (showOneTime)
+            Tooltip(
+              message: translate("Refresh Password"),
+              child: _ModernIconButton(
+                icon: Icons.refresh_rounded,
+                onTap: () => bind.mainUpdateTemporaryPassword(),
+              ),
+            ),
+          if (!bind.isDisableSettings())
+            Tooltip(
+              message: translate("Change Password"),
+              child: _ModernIconButton(
+                icon: Icons.edit_rounded,
+                onTap: () =>
+                    DesktopSettingPage.switch2page(SettingsTabKey.safety),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _buildBlock({required Widget child}) {
@@ -427,7 +697,28 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
-  Widget buildHelpCards(String updateUrl) {
+  Widget buildHelpCards(String updateUrl, {bool modern = false}) {
+    Widget buildInstallCard(String title, String content, String btnText,
+        GestureTapCallback onPressed,
+        {double marginTop = 20.0,
+        String? help,
+        String? link,
+        bool? closeButton,
+        String? closeOption}) {
+      return _buildInstallCard(
+        title,
+        content,
+        btnText,
+        onPressed,
+        marginTop: marginTop,
+        help: help,
+        link: link,
+        closeButton: closeButton,
+        closeOption: closeOption,
+        modern: modern,
+      );
+    }
+
     if (isWindows &&
         !bind.isDisableInstallation() &&
         bind.mainIsInstalled() &&
@@ -585,20 +876,22 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               exit(0);
             }
           },
-          child: Text(quitButtonText.isEmpty ? translate('Quit') : quitButtonText),
+          child:
+              Text(quitButtonText.isEmpty ? translate('Quit') : quitButtonText),
         ),
       ).marginAll(14);
     }
     return Container();
   }
 
-  Widget buildInstallCard(String title, String content, String btnText,
+  Widget _buildInstallCard(String title, String content, String btnText,
       GestureTapCallback onPressed,
       {double marginTop = 20.0,
       String? help,
       String? link,
       bool? closeButton,
-      String? closeOption}) {
+      String? closeOption,
+      bool modern = false}) {
     if (bind.mainGetBuildinOption(key: kOptionHideHelpCards) == 'Y' &&
         content != 'install_daemon_tip') {
       return const SizedBox();
@@ -616,6 +909,142 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           isCardClosed = true;
         });
       }
+    }
+
+    if (modern) {
+      final warning = ModernHomeTheme.warning(context);
+      return Container(
+        margin: EdgeInsets.only(top: marginTop),
+        decoration: BoxDecoration(
+          color: ModernHomeTheme.warningSurface(context),
+          borderRadius: BorderRadius.circular(ModernHomeTheme.radiusLg),
+          border: Border.all(color: ModernHomeTheme.warningBorder(context)),
+        ),
+        child: Stack(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                  14, 13, closeButton == true ? 34 : 14, 11),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: warning.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Icon(Icons.info_outline_rounded,
+                        size: 17, color: warning),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (title.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4, top: 3),
+                            child: Text(
+                              translate(title),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: warning,
+                              ),
+                            ),
+                          ),
+                        if (content.isNotEmpty)
+                          Tooltip(
+                            message: translate(content),
+                            child: Text(
+                              translate(content),
+                              maxLines: 6,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.2,
+                                height: 1.5,
+                                color: ModernHomeTheme.textPrimary(context)
+                                    .withOpacity(0.86),
+                              ),
+                            ),
+                          ),
+                        if (btnText.isNotEmpty || help != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 7),
+                            child: Wrap(
+                              spacing: 4,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                if (btnText.isNotEmpty)
+                                  TextButton(
+                                    onPressed: onPressed,
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: warning,
+                                      backgroundColor:
+                                          warning.withOpacity(0.12),
+                                      minimumSize: const Size(0, 31),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 5),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      textStyle: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(9),
+                                      ),
+                                    ),
+                                    child: Text(translate(btnText)),
+                                  ),
+                                if (help != null)
+                                  TextButton(
+                                    onPressed: () async =>
+                                        await launchUrl(Uri.parse(link!)),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: warning,
+                                      minimumSize: const Size(0, 31),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 5),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      textStyle: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    child: Text(translate(help)),
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (closeButton == true)
+              Positioned(
+                top: 3,
+                right: 3,
+                child: IconButton(
+                  tooltip: translate('Close'),
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 30, height: 30),
+                  iconSize: 16,
+                  color: warning,
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: closeCard,
+                ),
+              ),
+          ],
+        ),
+      );
     }
 
     return Stack(
@@ -786,7 +1215,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
     bool isChattyMethod(String methodName) {
       switch (methodName) {
-        case kWindowBumpMouse: return true;
+        case kWindowBumpMouse:
+          return true;
       }
 
       return false;
@@ -795,7 +1225,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
       if (!isChattyMethod(call.method)) {
         debugPrint(
-          "[Main] call ${call.method} with args ${call.arguments} from window $fromWindowId");
+            "[Main] call ${call.method} with args ${call.arguments} from window $fromWindowId");
       }
       if (call.method == kWindowMainWindowOnTop) {
         windowOnTop(null);
@@ -824,9 +1254,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           loginMethod: call.arguments['loginMethod'] ?? '',
         );
       } else if (call.method == kWindowBumpMouse) {
-        return RdPlatformChannel.instance.bumpMouse(
-          dx: call.arguments['dx'],
-          dy: call.arguments['dy']);
+        return RdPlatformChannel.instance
+            .bumpMouse(dx: call.arguments['dx'], dy: call.arguments['dy']);
       } else if (call.method == kWindowEventMoveTabToNewWindow) {
         final args = call.arguments.split(',');
         int? windowId;
@@ -1141,4 +1570,111 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
       onCancel: close,
     );
   });
+}
+
+class _ModernIconButton extends StatelessWidget {
+  const _ModernIconButton({
+    required this.icon,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        hoverColor: ModernHomeTheme.accentSoft(context),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Icon(
+            icon,
+            size: 18,
+            color: ModernHomeTheme.textSecondary(context),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Plays a short, one-shot entrance transition for the first home screen.
+///
+/// The controller belongs to this small widget, so frequent data updates (the
+/// server ID, online status, peer list) never replay the animation.
+class _HomeIntro extends StatefulWidget {
+  const _HomeIntro({
+    required this.child,
+    this.delay = Duration.zero,
+    this.begin = const Offset(0, 0.025),
+  });
+
+  final Widget child;
+  final Duration delay;
+  final Offset begin;
+
+  @override
+  State<_HomeIntro> createState() => _HomeIntroState();
+}
+
+class _HomeIntroState extends State<_HomeIntro>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _animation;
+  late final Animation<Offset> _offset;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final delayMs = widget.delay.inMilliseconds;
+    final totalMs = delayMs + 440;
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: totalMs),
+    );
+    _animation = CurvedAnimation(
+      parent: _controller,
+      curve: Interval(
+        delayMs / totalMs,
+        1.0,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+    _offset = Tween<Offset>(begin: widget.begin, end: Offset.zero)
+        .animate(_animation);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (MediaQuery.of(context).disableAnimations) {
+      _controller.value = 1.0;
+    } else {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _animation,
+      child: SlideTransition(
+        position: _offset,
+        child: widget.child,
+      ),
+    );
+  }
 }
