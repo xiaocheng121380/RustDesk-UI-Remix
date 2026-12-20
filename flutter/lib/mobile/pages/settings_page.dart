@@ -15,11 +15,13 @@ import '../../common.dart';
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
 import '../../consts.dart';
+import '../../desktop/widgets/modern_home_theme.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
 import '../widgets/deploy_dialog.dart';
 import '../../models/shortcut_model.dart';
 import '../widgets/dialog.dart';
+import '../widgets/modern_mobile_settings.dart';
 import 'home_page.dart';
 import 'mobile_keyboard_shortcuts_page.dart';
 import 'scan_page.dart';
@@ -733,7 +735,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
     final disabledSettings = bind.isDisableSettings();
     final hideSecuritySettings =
         bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) == 'Y';
-    final settings = SettingsList(
+    final settings = ModernMobileSettingsList(
       sections: [
         customClientSection,
         if (!bind.isDisableAccount())
@@ -765,6 +767,12 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
               ),
             ],
           ),
+        SettingsSection(
+          title: Text(translate('Theme')),
+          tiles: [
+            const CustomSettingsTile(child: MobileAccentPicker()),
+          ],
+        ),
         SettingsSection(title: Text(translate("Settings")), tiles: [
           if (!disabledSettings && !_hideNetwork && !_hideServer)
             SettingsTile(
@@ -1268,14 +1276,28 @@ class __DisplayPageState extends State<_DisplayPage> {
     ];
     RxBool showCustomImageQuality = false.obs;
     return Scaffold(
+      backgroundColor: ModernHomeTheme.canvas(context),
       appBar: AppBar(
+        backgroundColor: ModernHomeTheme.canvas(context),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: ModernHomeTheme.textPrimary(context),
         leading: IconButton(
             onPressed: () => Navigator.pop(context),
-            icon: Icon(Icons.arrow_back_ios)),
-        title: Text(translate('Display Settings')),
-        centerTitle: true,
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19)),
+        titleSpacing: 0,
+        title: Text(
+          translate('Display Settings'),
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: ModernHomeTheme.textPrimary(context),
+          ),
+        ),
+        centerTitle: false,
       ),
-      body: SettingsList(sections: [
+      body: ModernMobileSettingsList(sections: [
         SettingsSection(
           tiles: [
             _getPopupDialogRadioEntry(
@@ -1375,12 +1397,28 @@ class __ManageTrustedDevicesState extends State<_ManageTrustedDevices> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: ModernHomeTheme.canvas(context),
       appBar: AppBar(
-        title: Text(translate('Manage trusted devices')),
-        centerTitle: true,
+        backgroundColor: ModernHomeTheme.canvas(context),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: ModernHomeTheme.textPrimary(context),
+        title: Text(
+          translate('Manage trusted devices'),
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: ModernHomeTheme.textPrimary(context),
+          ),
+        ),
+        centerTitle: false,
         actions: [
           Obx(() => IconButton(
-              icon: Icon(Icons.delete, color: Colors.white),
+              icon: Icon(
+                Icons.delete_outline_rounded,
+                color: Theme.of(context).colorScheme.error,
+              ),
               onPressed: selectedDevices.isEmpty
                   ? null
                   : () {

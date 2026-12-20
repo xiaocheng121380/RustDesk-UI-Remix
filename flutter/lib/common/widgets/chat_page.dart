@@ -1,6 +1,7 @@
 import 'package:dash_chat_2/dash_chat_2.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/desktop/widgets/modern_home_theme.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
@@ -79,7 +80,12 @@ class ChatPage extends StatelessWidget implements PageShape {
     return ChangeNotifierProvider.value(
       value: chatModel,
       child: Container(
-        color: Theme.of(context).scaffoldBackgroundColor,
+        color: type == ChatPageType.mobileMain
+            ? null
+            : Theme.of(context).scaffoldBackgroundColor,
+        decoration: type == ChatPageType.mobileMain
+            ? ModernHomeTheme.canvasDecoration(context)
+            : null,
         child: Consumer<ChatModel>(
           builder: (context, chatModel, child) {
             final readOnly = type == ChatPageType.mobileMain &&
@@ -93,15 +99,20 @@ class ChatPage extends StatelessWidget implements PageShape {
                                 (e) => e.id == chatModel.currentKey.connId)
                             ?.disconnected ==
                         true;
+            final messages =
+                chatModel.messages[chatModel.currentKey]?.chatMessages ?? [];
+            if (type == ChatPageType.mobileMain &&
+                messages.isEmpty &&
+                readOnly) {
+              return _buildMobileEmptyState(context);
+            }
             return Stack(
               children: [
                 LayoutBuilder(builder: (context, constraints) {
                   final chat = DashChat(
                     onSend: chatModel.send,
                     currentUser: chatModel.me,
-                    messages: chatModel
-                            .messages[chatModel.currentKey]?.chatMessages ??
-                        [],
+                    messages: messages,
                     readOnly: readOnly,
                     inputOptions: InputOptions(
                       focusNode: chatModel.inputNode,
@@ -175,6 +186,51 @@ class ChatPage extends StatelessWidget implements PageShape {
               ],
             ).paddingOnly(bottom: 8);
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileEmptyState(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 68,
+              height: 68,
+              decoration: BoxDecoration(
+                color: ModernHomeTheme.accentSoft(context),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.chat_bubble_outline_rounded,
+                size: 30,
+                color: ModernHomeTheme.accent(context),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              translate('Text chat'),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: ModernHomeTheme.textPrimary(context),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              translate('Write a message'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.5,
+                color: ModernHomeTheme.textSecondary(context),
+              ),
+            ),
+          ],
         ),
       ),
     );

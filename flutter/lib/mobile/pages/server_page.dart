@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
+import 'package:flutter_hbb/desktop/widgets/modern_home_theme.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:get/get.dart';
@@ -201,26 +202,29 @@ class _ServerPageState extends State<ServerPage> {
   @override
   Widget build(BuildContext context) {
     checkService();
-    return ChangeNotifierProvider.value(
-        value: gFFI.serverModel,
-        child: Consumer<ServerModel>(
-            builder: (context, serverModel, child) => SingleChildScrollView(
-                  controller: gFFI.serverModel.controller,
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      children: [
-                        buildPresetPasswordWarningMobile(),
-                        gFFI.serverModel.isStart
-                            ? ServerInfo()
-                            : ServiceNotRunningNotification(),
-                        const ConnectionManager(),
-                        const PermissionChecker(),
-                        SizedBox.fromSize(size: const Size(0, 15.0)),
-                      ],
-                    ),
-                  ),
-                )));
+    return Theme(
+        data: ModernHomeTheme.settingsTheme(context,
+            includeInputDecoration: false),
+        child: ChangeNotifierProvider.value(
+            value: gFFI.serverModel,
+            child: Consumer<ServerModel>(
+                builder: (context, serverModel, child) => SingleChildScrollView(
+                      controller: gFFI.serverModel.controller,
+                      child: Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          children: [
+                            buildPresetPasswordWarningMobile(),
+                            gFFI.serverModel.isStart
+                                ? ServerInfo()
+                                : ServiceNotRunningNotification(),
+                            const ConnectionManager(),
+                            const PermissionChecker(),
+                            SizedBox.fromSize(size: const Size(0, 15.0)),
+                          ],
+                        ),
+                      ),
+                    ))));
   }
 }
 
@@ -465,14 +469,19 @@ class ServerInfo extends StatelessWidget {
   Widget build(BuildContext context) {
     final serverModel = Provider.of<ServerModel>(context);
 
-    const Color colorPositive = Colors.green;
-    const Color colorNegative = Colors.red;
+    final Color colorPositive = ModernHomeTheme.success(context);
+    final Color colorNegative = Theme.of(context).colorScheme.error;
+    final Color accent = ModernHomeTheme.accent(context);
     const double iconMarginRight = 15;
     const double iconSize = 24;
-    const TextStyle textStyleHeading = TextStyle(
-        fontSize: 16.0, fontWeight: FontWeight.bold, color: Colors.grey);
-    const TextStyle textStyleValue =
-        TextStyle(fontSize: 25.0, fontWeight: FontWeight.bold);
+    final TextStyle textStyleHeading = TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+        color: ModernHomeTheme.textSecondary(context));
+    final TextStyle textStyleValue = TextStyle(
+        fontSize: 24.0,
+        fontWeight: FontWeight.w700,
+        color: ModernHomeTheme.textPrimary(context));
 
     void copyToClipboard(String value) {
       Clipboard.setData(ClipboardData(text: value));
@@ -482,22 +491,41 @@ class ServerInfo extends StatelessWidget {
     Widget ConnectionStateNotification() {
       if (serverModel.connectStatus == -1) {
         return Row(children: [
-          const Icon(Icons.warning_amber_sharp,
-                  color: colorNegative, size: iconSize)
+          Icon(Icons.warning_amber_rounded, color: colorNegative, size: 20)
               .marginOnly(right: iconMarginRight),
-          Expanded(child: Text(translate('not_ready_status')))
+          Expanded(
+              child: Text(translate('not_ready_status'),
+                  style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: ModernHomeTheme.textSecondary(context))))
         ]);
       } else if (serverModel.connectStatus == 0) {
         return Row(children: [
-          SizedBox(width: 20, height: 20, child: CircularProgressIndicator())
+          SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      valueColor: AlwaysStoppedAnimation<Color>(accent)))
               .marginOnly(left: 4, right: iconMarginRight),
-          Expanded(child: Text(translate('connecting_status')))
+          Expanded(
+              child: Text(translate('connecting_status'),
+                  style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: ModernHomeTheme.textSecondary(context))))
         ]);
       } else {
         return Row(children: [
-          const Icon(Icons.check, color: colorPositive, size: iconSize)
+          Icon(Icons.check_circle_rounded, color: colorPositive, size: 20)
               .marginOnly(right: iconMarginRight),
-          Expanded(child: Text(translate('Ready')))
+          Expanded(
+              child: Text(translate('Ready'),
+                  style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: ModernHomeTheme.textPrimary(context))))
         ]);
       }
     }
@@ -510,8 +538,7 @@ class ServerInfo extends StatelessWidget {
           // ID
           children: [
             Row(children: [
-              const Icon(Icons.perm_identity,
-                      color: Colors.grey, size: iconSize)
+              Icon(Icons.perm_identity, color: accent, size: iconSize)
                   .marginOnly(right: iconMarginRight),
               Text(
                 translate('ID'),
@@ -532,7 +559,7 @@ class ServerInfo extends StatelessWidget {
             ]).marginOnly(left: 39, bottom: 10),
             // Password
             Row(children: [
-              const Icon(Icons.lock_outline, color: Colors.grey, size: iconSize)
+              Icon(Icons.lock_outline, color: accent, size: iconSize)
                   .marginOnly(right: iconMarginRight),
               Text(
                 translate('One-time Password'),
@@ -863,38 +890,41 @@ class PaddingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final children = [child];
-    if (title != null) {
-      children.insert(
-          0,
-          Padding(
-              padding: const EdgeInsets.fromLTRB(0, 5, 0, 8),
-              child: Row(
-                children: [
-                  titleIcon?.marginOnly(right: 10) ?? const SizedBox.shrink(),
-                  Expanded(
-                    child: Text(title!,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleLarge
-                            ?.merge(TextStyle(fontWeight: FontWeight.bold))),
-                  )
-                ],
-              )));
-    }
     return SizedBox(
         width: double.maxFinite,
-        child: Card(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(13),
-          ),
-          margin: const EdgeInsets.fromLTRB(12.0, 10.0, 12.0, 0),
-          child: Padding(
-            padding:
-                const EdgeInsets.symmetric(vertical: 15.0, horizontal: 20.0),
-            child: Column(
-              children: children,
-            ),
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(14.0, 12.0, 14.0, 0),
+          padding: const EdgeInsets.fromLTRB(16.0, 14.0, 16.0, 14.0),
+          decoration: ModernHomeTheme.cardDecoration(context, radius: 18),
+          child: Column(
+            children: [
+              if (title != null)
+                Row(
+                  children: [
+                    Container(
+                      width: 3,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: ModernHomeTheme.accent(context),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (titleIcon != null) titleIcon!.marginOnly(right: 8),
+                    Expanded(
+                      child: Text(
+                        title!,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: ModernHomeTheme.textPrimary(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ).marginOnly(bottom: 12),
+              child,
+            ],
           ),
         ));
   }

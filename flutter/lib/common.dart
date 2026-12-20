@@ -1572,17 +1572,20 @@ class AndroidPermissionManager {
   }
 }
 
-RadioListTile<T> getRadio<T>(
+Widget getRadio<T>(
     Widget title, T toValue, T curValue, ValueChanged<T?>? onChange,
     {bool? dense}) {
-  return RadioListTile<T>(
-    visualDensity: VisualDensity.compact,
-    controlAffinity: ListTileControlAffinity.trailing,
-    title: title,
-    value: toValue,
-    groupValue: curValue,
-    onChanged: onChange,
-    dense: dense,
+  return Builder(
+    builder: (context) => RadioListTile<T>(
+      visualDensity: VisualDensity.compact,
+      controlAffinity: ListTileControlAffinity.trailing,
+      title: title,
+      value: toValue,
+      groupValue: curValue,
+      onChanged: onChange,
+      dense: dense,
+      activeColor: ModernHomeTheme.action(context),
+    ),
   );
 }
 

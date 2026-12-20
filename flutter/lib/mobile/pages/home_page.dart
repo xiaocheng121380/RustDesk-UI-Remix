@@ -5,6 +5,7 @@ import 'package:flutter_hbb/web/settings_page.dart';
 import 'package:get/get.dart';
 import '../../common.dart';
 import '../../common/widgets/chat_page.dart';
+import '../../desktop/widgets/modern_home_theme.dart';
 import '../../models/platform_model.dart';
 import '../../models/state_model.dart';
 import 'connection_page.dart';
@@ -42,6 +43,9 @@ class HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    ModernHomeTheme.setAccent(
+      bind.mainGetLocalOption(key: ModernHomeTheme.accentOptionKey),
+    );
     initPages();
   }
 
@@ -72,41 +76,82 @@ class HomePageState extends State<HomePage> {
           }
           return false;
         },
-        child: Scaffold(
-          // backgroundColor: MyTheme.grayBg,
-          appBar: AppBar(
-            centerTitle: true,
-            title: appTitle(),
-            actions: _pages.elementAt(_selectedIndex).appBarActions,
+        child: DecoratedBox(
+          decoration: ModernHomeTheme.canvasDecoration(context),
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              surfaceTintColor: Colors.transparent,
+              centerTitle: false,
+              titleSpacing: 16,
+              toolbarHeight: 62,
+              foregroundColor: ModernHomeTheme.textPrimary(context),
+              title: appTitle(context),
+              actions: [
+                ..._pages.elementAt(_selectedIndex).appBarActions,
+                const SizedBox(width: 6),
+              ],
+            ),
+            bottomNavigationBar: DecoratedBox(
+              decoration: BoxDecoration(
+                color: ModernHomeTheme.surface(context),
+                border: Border(
+                  top: BorderSide(color: ModernHomeTheme.border(context)),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.12),
+                    blurRadius: 18,
+                    offset: const Offset(0, -6),
+                  ),
+                ],
+              ),
+              child: BottomNavigationBar(
+                key: navigationBarKey,
+                items: _pages
+                    .map((page) => BottomNavigationBarItem(
+                        icon: page.icon, label: page.title))
+                    .toList(),
+                currentIndex: _selectedIndex,
+                type: BottomNavigationBarType.fixed,
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                iconSize: 24,
+                selectedFontSize: 12,
+                unselectedFontSize: 12,
+                selectedItemColor: ModernHomeTheme.accent(context),
+                unselectedItemColor: ModernHomeTheme.textSecondary(context),
+                selectedLabelStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+                unselectedLabelStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+                onTap: (index) => setState(() {
+                  // close chat overlay when go chat page
+                  if (_selectedIndex != index) {
+                    _selectedIndex = index;
+                    if (isChatPageCurrentTab) {
+                      gFFI.chatModel.hideChatIconOverlay();
+                      gFFI.chatModel.hideChatWindowOverlay();
+                      gFFI.chatModel.mobileClearClientUnread(
+                          gFFI.chatModel.currentKey.connId);
+                    }
+                  }
+                }),
+              ),
+            ),
+            body: _pages.elementAt(_selectedIndex),
           ),
-          bottomNavigationBar: BottomNavigationBar(
-            key: navigationBarKey,
-            items: _pages
-                .map((page) =>
-                    BottomNavigationBarItem(icon: page.icon, label: page.title))
-                .toList(),
-            currentIndex: _selectedIndex,
-            type: BottomNavigationBarType.fixed,
-            selectedItemColor: MyTheme.accent, //
-            unselectedItemColor: MyTheme.darkGray,
-            onTap: (index) => setState(() {
-              // close chat overlay when go chat page
-              if (_selectedIndex != index) {
-                _selectedIndex = index;
-                if (isChatPageCurrentTab) {
-                  gFFI.chatModel.hideChatIconOverlay();
-                  gFFI.chatModel.hideChatWindowOverlay();
-                  gFFI.chatModel.mobileClearClientUnread(
-                      gFFI.chatModel.currentKey.connId);
-                }
-              }
-            }),
-          ),
-          body: _pages.elementAt(_selectedIndex),
         ));
   }
 
-  Widget appTitle() {
+  Widget appTitle(BuildContext context) {
     final currentUser = gFFI.chatModel.currentUser;
     final currentKey = gFFI.chatModel.currentKey;
     if (isChatPageCurrentTab &&
@@ -150,7 +195,22 @@ class HomePageState extends State<HomePage> {
         ],
       );
     }
-    return Text(bind.mainGetAppNameSync());
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        loadIcon(26),
+        const SizedBox(width: 9),
+        Text(
+          bind.mainGetAppNameSync(),
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+            color: ModernHomeTheme.textPrimary(context),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -249,12 +309,12 @@ class WebHomePage extends StatelessWidget {
       }
     }
     if (id != null) {
-      connect(context, id, 
-        isFileTransfer: isFileTransfer, 
-        isViewCamera: isViewCamera, 
-        isTerminal: isTerminal,
-        loginMethod: loginMethod,
-        password: password);
+      connect(context, id,
+          isFileTransfer: isFileTransfer,
+          isViewCamera: isViewCamera,
+          isTerminal: isTerminal,
+          loginMethod: loginMethod,
+          password: password);
     }
   }
 }

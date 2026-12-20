@@ -208,7 +208,10 @@ class ModernHomeTheme {
 
   /// Theme overrides applied only inside the refreshed settings popup, so
   /// radios, checkboxes, switches and buttons follow the selected accent.
-  static ThemeData settingsTheme(BuildContext context) {
+  static ThemeData settingsTheme(
+    BuildContext context, {
+    bool includeInputDecoration = true,
+  }) {
     final base = Theme.of(context);
     final accentColor = action(context);
     final accentText = accent(context);
@@ -275,17 +278,19 @@ class ModernHomeTheme {
       switchTheme: switches,
       elevatedButtonTheme: ElevatedButtonThemeData(style: elevated),
       textButtonTheme: TextButtonThemeData(style: textButtons),
-      inputDecorationTheme: base.inputDecorationTheme.copyWith(
-        filled: true,
-        fillColor: surfaceMuted(context),
-        hintStyle: TextStyle(color: textMuted(context)),
-        border: inputBorders,
-        enabledBorder: inputBorders,
-        focusedBorder: inputFocusBorder,
-        disabledBorder: inputBorders,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-      ),
+      inputDecorationTheme: includeInputDecoration
+          ? base.inputDecorationTheme.copyWith(
+              filled: true,
+              fillColor: surfaceMuted(context),
+              hintStyle: TextStyle(color: textMuted(context)),
+              border: inputBorders,
+              enabledBorder: inputBorders,
+              focusedBorder: inputFocusBorder,
+              disabledBorder: inputBorders,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+            )
+          : base.inputDecorationTheme,
     );
   }
 }
