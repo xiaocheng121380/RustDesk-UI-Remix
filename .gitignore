@@ -17,6 +17,8 @@ cert.pfx
 *png
 *svg
 *jpg
+# README preview screenshot (other image files remain ignored)
+!image/desktop-home.png
 sciter.dll
 **pdb
 src/bridge_generated.rs
